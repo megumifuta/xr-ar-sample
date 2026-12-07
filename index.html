@@ -54,6 +54,7 @@
 
   <model-viewer
     src="model.glb"
+    ios-src="model.usdz"
     alt="左から順に、入力の画像、だんだん小さくなる4つの処理の層、出力の棒グラフが並んだ3Dモデル"
     ar
     ar-modes="webxr scene-viewer quick-look"
@@ -74,7 +75,18 @@
 
   <footer>
     <p>指でなぞると回せます。2本指で拡大、縮小できます。</p>
-    <p>スマートフォンで開くと、ARボタンが表示されます。</p>
+    <p id="ar-status">スマートフォンで開くと、ARボタンが表示されます。</p>
   </footer>
+  <script type="module">
+    // この端末でARが使えるかどうかを、画面の下に表示する
+    const viewer = document.querySelector("model-viewer");
+    const status = document.getElementById("ar-status");
+    await customElements.whenDefined("model-viewer");
+    viewer.addEventListener("load", () => setTimeout(() => {
+      status.textContent = viewer.canActivateAR
+        ? "この端末はARに対応しています。青いボタンを押すと、カメラの映像の中に置けます。"
+        : "このブラウザではARを使えません。iPhoneはSafari、AndroidはChromeで開いてください。";
+    }, 1500));
+  </script>
 </body>
 </html>
