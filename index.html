@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ARサンプル：コンピュータが画像を見分ける仕組み</title>
+
+  <!-- 3DとARを表示する部品（model-viewer）を読み込む -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js"></script>
+
+  <style>
+    :root { --blue: #005AFF; --navy: #003399; --gray: #4A5560; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column;
+      font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      color: #000; background: #fff;
+    }
+    header { padding: 16px 20px 8px; }
+    .kicker { margin: 0 0 4px; font-size: 14px; font-weight: bold; color: var(--blue); }
+    h1 { margin: 0; font-size: clamp(20px, 5vw, 30px); line-height: 1.35; }
+    model-viewer { flex: 1; width: 100%; min-height: 320px; background: #fff; }
+
+    /* 空間に置くラベル（ホットスポット） */
+    .spot { width: 0; height: 0; padding: 0; border: 0; background: none; font: inherit; }
+    .label {
+      position: absolute; left: 0; bottom: 14px; transform: translateX(-50%);
+      padding: 6px 12px; border: 3px solid var(--blue); border-radius: 8px;
+      background: #fff; color: #000; font-size: 18px; font-weight: bold;
+      white-space: nowrap;
+    }
+    .label::after {   /* ラベルから下にのびる線 */
+      content: ""; position: absolute; left: 50%; top: 100%; width: 3px; height: 14px;
+      margin-left: -1.5px; background: var(--blue);
+    }
+
+    /* ARボタン（ARに対応した端末でだけ表示される） */
+    .ar-button {
+      position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+      padding: 14px 28px; border: 0; border-radius: 999px;
+      background: var(--blue); color: #fff; font: inherit; font-size: 20px; font-weight: bold;
+    }
+    footer { padding: 8px 20px 16px; font-size: 16px; color: var(--gray); }
+    footer p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="kicker">クロスリアリティ情報デザイン　ARサンプル</p>
+    <!-- 1文メッセージ -->
+    <h1>コンピュータが、画像の中の模様を手がかりに見分ける</h1>
+  </header>
+
+  <model-viewer
+    src="model.glb"
+    alt="左から順に、入力の画像、だんだん小さくなる4つの処理の層、出力の棒グラフが並んだ3Dモデル"
+    ar
+    ar-modes="webxr scene-viewer quick-look"
+    ar-placement="floor"
+    camera-controls
+    touch-action="pan-y"
+    camera-orbit="25deg 65deg auto"
+    shadow-intensity="1"
+    exposure="1.1">
+
+    <!-- ラベルは3つまで。data-position は「左右 上下 前後」をメートルで指定する -->
+    <button class="spot" slot="hotspot-input" data-position="-0.147 0.13 0" data-normal="0 1 0"><span class="label">1 入力：画像</span></button>
+    <button class="spot" slot="hotspot-process" data-position="-0.01 0.165 0" data-normal="0 1 0"><span class="label">2 処理：模様を探す</span></button>
+    <button class="spot" slot="hotspot-output" data-position="0.155 0.10 0.045" data-normal="0 1 0"><span class="label">3 出力：見分けた結果</span></button>
+
+    <button class="ar-button" slot="ar-button">ARで目の前に置く</button>
+  </model-viewer>
+
+  <footer>
+    <p>指でなぞると回せます。2本指で拡大、縮小できます。</p>
+    <p>スマートフォンで開くと、ARボタンが表示されます。</p>
+  </footer>
+</body>
+</html>
