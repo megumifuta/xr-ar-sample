@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>見本E：旗振り</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: "BIZ UDPGothic", "Hiragino Sans", sans-serif; background: #ffffff; }
+  #view { width: 100%; height: 100%; display: block; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center; }
+  #save { font-size: 20px; font-weight: bold; padding: 14px 28px; color: #ffffff; background: #005AFF; border: none; border-radius: 8px; cursor: pointer; }
+  #msg { margin-top: 8px; font-size: 16px; color: #000000; min-height: 1.4em; }
+</style>
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar">
+  <button id="save">GLBを保存</button>
+  <div id="msg" role="status"></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+// ---- 画面の準備 ----
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xffffff);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10);
+camera.position.set(0.18, 0.28, 0.62);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.09, 0);
+
+// ライト（書き出すファイルには入れない）
+scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(1, 2, 1.5);
+scene.add(sun);
+
+// ---- 色と材質 ----
+const BLUE = 0x005AFF, NAVY = 0x003399, GRAY = 0x4A5560;
+const mats = {};
+function mat(c) {
+  if (!mats[c]) mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.0 });
+  return mats[c];
+}
+
+// ---- 形（この group だけを書き出す） ----
+const model = new THREE.Group();
+model.name = "model";
+scene.add(model);
+
+function add(geo, color, x, y, z) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x, y, z);
+  model.add(m);
+  return m;
+}
+
+// 2点をつなぐ棒
+function rod(a, b, r, color) {
+  const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b);
+  const dir = q.clone().sub(p);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 12), mat(color));
+  m.position.copy(p).add(q).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  model.add(m);
+  return m;
+}
+
+// 曲がった管
+function tube(points, r, color) {
+  const curve = new THREE.CatmullRomCurve3(points.map((v) => new THREE.Vector3(...v)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, r, 8, false), mat(color));
+  model.add(m);
+  return m;
+}
+
+// ラベル（白い板に黒い文字）
+function label(text, x, y, z) {
+  const c = document.createElement("canvas");
+  c.width = 64 * text.length + 64; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#000000"; g.lineWidth = 6; g.strokeRect(3, 3, c.width - 6, c.height - 6);
+  g.fillStyle = "#000000";
+  g.font = "bold 64px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, c.width / 2, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const h = 0.035;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(h * c.width / c.height, h),
+    new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 })
+  );
+  m.position.set(x, y, z);
+  model.add(m);
+}
+
+// ===== 見本E：旗振り（AIは、うしろで札を上げ下げしている） =====
+// 手前（+z）が生徒の側、奥（-z）がAIの側。まんなかに壁がある。
+// 表から見えるのは、壁の上に掲げられた「ヒント」の札だけ。
+// 裏に回ると、AIが「答え」の札を下げ、「解き方」の札を出さずにいるのが見える。
+const WHITE = 0xffffff, BLACK = 0x000000;
+const hex = (c) => "#" + c.toString(16).padStart(6, "0");
+
+// 文字を書いた平面（back を true にすると、裏側を向く）
+function textPlane(lines, w, h, x, y, z, back, bg, fg) {
+  const c = document.createElement("canvas");
+  c.width = 1024; c.height = Math.round(1024 * h / w);
+  const g = c.getContext("2d");
+  g.fillStyle = hex(bg); g.fillRect(0, 0, c.width, c.height);
+  const longest = Math.max(...lines.map((s) => s.length));
+  const size = Math.floor(Math.min(c.height / (lines.length * 1.3), c.width / (longest * 1.1)));
+  g.fillStyle = hex(fg);
+  g.font = "bold " + size + "px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  lines.forEach((s, i) => g.fillText(s, c.width / 2, c.height * (i + 0.5) / lines.length));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+  m.position.set(x, y, z);
+  if (back) m.rotation.y = Math.PI;
+  model.add(m);
+  return m;
+}
+
+// 札：うすい板。表と裏に、別々の文字を書く
+function card(w, h, cx, cy, z, color, frontLines, backLines) {
+  const T = 0.004, E = T / 2 + 0.0006;
+  add(new THREE.BoxGeometry(w, h, T), color, cx, cy, z);
+  textPlane(frontLines, w * 0.94, h * 0.9, cx, cy, z + E, false, color, WHITE);
+  textPlane(backLines, w * 0.94, h * 0.9, cx, cy, z - E, true, color, WHITE);
+}
+
+// 台と壁
+add(new THREE.BoxGeometry(0.40, 0.006, 0.40), GRAY, 0, 0.003, 0);
+const Y0 = 0.006, WALL_H = 0.11;
+add(new THREE.BoxGeometry(0.30, WALL_H, 0.008), NAVY, 0, Y0 + WALL_H / 2, 0);
+textPlane(["AIの返事"], 0.20, 0.035, 0, Y0 + 0.085, 0.0046, false, NAVY, WHITE);
+
+// AI（ロボット）。壁のうしろに立ち、生徒のほうを向いている
+const RZ = -0.11;
+add(new THREE.BoxGeometry(0.07, 0.06, 0.045), GRAY, 0, Y0 + 0.03, RZ);          // 胴体
+add(new THREE.BoxGeometry(0.05, 0.035, 0.04), GRAY, 0, Y0 + 0.0815, RZ);        // 頭
+add(new THREE.SphereGeometry(0.005, 12, 8), BLUE, -0.012, Y0 + 0.085, RZ + 0.02);  // 目
+add(new THREE.SphereGeometry(0.005, 12, 8), BLUE, 0.012, Y0 + 0.085, RZ + 0.02);
+textPlane(["AI"], 0.06, 0.04, 0, Y0 + 0.03, RZ - 0.0231, true, GRAY, WHITE);
+
+// 右手：上げている。「ヒント」の札が、壁の上に出る
+const HAND_UP = [0.09, Y0 + 0.11, -0.06];
+rod([0.035, Y0 + 0.055, RZ], HAND_UP, 0.005, GRAY);                 // 腕
+rod(HAND_UP, [0.09, Y0 + 0.205, -0.06], 0.003, GRAY);               // 旗ざお
+card(0.15, 0.065, 0.015, Y0 + 0.17, -0.06, BLUE, ["ヒント：まず", "図に描いてみよう"], ["上げる", "ヒント"]);
+
+// 左手：下げている。「答え」の札は、壁の陰にある
+const HAND_DOWN = [-0.12, Y0 + 0.035, -0.06];
+rod([-0.035, Y0 + 0.055, RZ], HAND_DOWN, 0.005, GRAY);              // 腕
+rod(HAND_DOWN, [-0.12, Y0 + 0.10, -0.06], 0.003, GRAY);             // 旗ざお
+card(0.08, 0.045, -0.08, Y0 + 0.075, -0.06, NAVY, ["答え"], ["下げる", "答え"]);
+
+// 足もと：まだ出していない「解き方」の札
+card(0.08, 0.045, 0.08, Y0 + 0.0235, -0.05, NAVY, ["解き方"], ["まだ出さない", "解き方"]);
+
+// 生徒（手前）
+add(new THREE.ConeGeometry(0.022, 0.05, 24), NAVY, -0.13, Y0 + 0.025, 0.13);
+add(new THREE.SphereGeometry(0.017, 24, 12), NAVY, -0.13, Y0 + 0.066, 0.13);
+textPlane(["答えは？"], 0.07, 0.028, -0.13, Y0 + 0.105, 0.13, false, WHITE, BLACK);
+
+// 案内の札（手前の床に、斜めに置く）
+const sign = textPlane(["うしろに回って見てください"], 0.22, 0.034, 0.05, Y0 + 0.017, 0.165, false, WHITE, BLACK);
+sign.rotation.x = -Math.PI / 3;
+
+
+// ---- 表示 ----
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+// ---- 書き出し ----
+const msg = document.getElementById("msg");
+function exportGLB() {
+  return new Promise((resolve, reject) => {
+    new GLTFExporter().parse(model, (buf) => resolve(buf), (e) => reject(e), { binary: true });
+  });
+}
+window.exportGLB = exportGLB;
+
+document.getElementById("save").addEventListener("click", async () => {
+  try {
+    const buf = await exportGLB();
+    const url = URL.createObjectURL(new Blob([buf], { type: "model/gltf-binary" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "model.glb";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    msg.textContent = "model.glb を保存しました（" + Math.round(buf.byteLength / 1024) + " KB）";
+  } catch (e) {
+    msg.textContent = "保存できませんでした：" + e.message;
+  }
+});
+</script>
+</body>
+</html>
