@@ -28,6 +28,10 @@
       padding: 14px 28px; border: 0; border-radius: 999px;
       background: var(--blue); color: #fff; font: inherit; font-size: 20px; font-weight: bold;
     }
+    /* iPhoneで、Safari以外から開いたときだけ出す案内 */
+    .safari-note { display: none; margin: 0 20px 8px; padding: 12px 16px; border: 3px solid var(--blue); border-radius: 8px; font-size: 16px; }
+    .safari-note.show { display: block; }
+    .safari-note a { display: inline-block; margin-top: 8px; padding: 10px 22px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 18px; font-weight: bold; text-decoration: none; }
     footer { padding: 8px 20px 16px; font-size: 16px; color: var(--gray); }
     footer p { margin: 4px 0; }
   </style>
@@ -38,6 +42,12 @@
     <!-- 1文メッセージ -->
     <h1>学びを支えるAIは、うしろで、何を返すかを決めている</h1>
   </header>
+
+  <!-- iPhoneのARはSafariで動く。ほかのアプリで開いた人を、Safariに案内する -->
+  <div class="safari-note" id="safari-note">
+    iPhoneでARを見るには、Safariで開いてください。<br>
+    <a id="safari-link" href="#">Safariで開く</a>
+  </div>
 
   <model-viewer
     src="model.glb"
@@ -61,6 +71,19 @@
     <p id="ar-status">スマートフォンで開くと、ARボタンが表示されます。</p>
   </footer>
   <script type="module">
+    // iPhone・iPadで、Safari以外（Chrome、LINEの中のブラウザなど）から開いたかどうかを調べる
+    function needsSafari(ua, touchPoints) {
+      const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+      const safari = /Version\//.test(ua) && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\//.test(ua);
+      return ios && !safari;
+    }
+    if (needsSafari(navigator.userAgent, navigator.maxTouchPoints)) {
+      // x-safari-https:// で始まるリンクは、Safariで開く
+      document.getElementById("safari-link").href = "x-safari-https://" + location.host + location.pathname;
+      document.getElementById("safari-note").classList.add("show");
+    }
+    window.needsSafari = needsSafari;   // 動作確認用
+
     // この端末でARが使えるかどうかを、画面の下に表示する
     const viewer = document.querySelector("model-viewer");
     const status = document.getElementById("ar-status");
